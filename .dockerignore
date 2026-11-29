@@ -2,6 +2,10 @@
 !pom.xml
 !src/
 !src/**
+!proto/
+!proto/**
+!contracts/
+!contracts/**
 **/.env
 **/.env.*
 **/*.key

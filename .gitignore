@@ -6,3 +6,4 @@ target/
 *.pem
 *.p12
 *.pfx
+.local-certs/

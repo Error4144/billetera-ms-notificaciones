@@ -1,0 +1,202 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:billetera:finanzas:observacion-alerta:v1",
+  "title": "BORRADOR: ObservacionAlertaActualizada; requiere coordinaci?n con Transacciones",
+  "description": "No emitido por el c?digo actual. Validez temporal, zona IANA, coherencia y revisiones requieren controles sem?nticos.",
+  "allOf": [
+    {
+      "type": "object",
+      "required": [
+        "eventoId",
+        "tipo",
+        "versionEsquema",
+        "ocurridoEn",
+        "usuarioId",
+        "agregadoTipo",
+        "agregadoId",
+        "correlacionId",
+        "datos"
+      ],
+      "properties": {
+        "eventoId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "tipo": {
+          "type": "string"
+        },
+        "versionEsquema": {
+          "const": 1,
+          "type": "integer"
+        },
+        "ocurridoEn": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "usuarioId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "agregadoTipo": {
+          "type": "string"
+        },
+        "agregadoId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "correlacionId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "datos": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "properties": {
+        "tipo": {
+          "const": "ObservacionAlertaActualizada"
+        }
+      }
+    }
+  ],
+  "oneOf": [
+    {
+      "properties": {
+        "agregadoTipo": {
+          "const": "Presupuesto"
+        },
+        "datos": {
+          "type": "object",
+          "required": [
+            "versionObservacion",
+            "versionPreferencias",
+            "zonaHoraria",
+            "fechaLocal",
+            "observadaEn",
+            "validaHasta",
+            "periodo",
+            "vigente",
+            "moneda",
+            "limite",
+            "consumo"
+          ],
+          "properties": {
+            "versionObservacion": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            },
+            "versionPreferencias": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            },
+            "zonaHoraria": {
+              "type": "string",
+              "minLength": 1
+            },
+            "fechaLocal": {
+              "type": "string",
+              "format": "date"
+            },
+            "observadaEn": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "validaHasta": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "periodo": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+            },
+            "vigente": {
+              "type": "boolean"
+            },
+            "moneda": {
+              "const": "CLP"
+            },
+            "limite": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            },
+            "consumo": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)$"
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "agregadoTipo": {
+          "const": "CompromisoFinanciero"
+        },
+        "datos": {
+          "type": "object",
+          "required": [
+            "versionObservacion",
+            "versionPreferencias",
+            "zonaHoraria",
+            "fechaLocal",
+            "observadaEn",
+            "validaHasta",
+            "versionRecurso",
+            "tipoCompromiso",
+            "estado",
+            "fechaVencimiento"
+          ],
+          "properties": {
+            "versionObservacion": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            },
+            "versionPreferencias": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            },
+            "zonaHoraria": {
+              "type": "string",
+              "minLength": 1
+            },
+            "fechaLocal": {
+              "type": "string",
+              "format": "date"
+            },
+            "observadaEn": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "validaHasta": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "versionRecurso": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            },
+            "tipoCompromiso": {
+              "enum": [
+                "COBRO",
+                "PAGO"
+              ]
+            },
+            "estado": {
+              "enum": [
+                "PENDIENTE",
+                "CONFIRMADO",
+                "CANCELADO"
+              ]
+            },
+            "fechaVencimiento": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

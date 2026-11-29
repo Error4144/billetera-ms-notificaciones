@@ -1,0 +1,104 @@
+syntax = "proto3";
+
+package billetera.notificaciones.v1;
+
+option java_package = "local.billetera.notificaciones.v1";
+option java_multiple_files = true;
+option java_outer_classname = "NotificacionesProto";
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+
+// Contrato implementado por el servidor local; integración con BFF pendiente.
+// BFF autenticado por TLS mutuo, propietario en metadatos x-user-id y trazabilidad
+// en x-correlation-id. El BFF deriva x-user-id de ValidateSession; no del navegador.
+service NotificationsService {
+  rpc ListNotifications(ListNotificationsRequest) returns (ListNotificationsResponse);
+  rpc GetUnreadCount(google.protobuf.Empty) returns (UnreadCount);
+  rpc MarkNotificationRead(MarkNotificationReadRequest) returns (Notification);
+  rpc ListNotificationRules(google.protobuf.Empty) returns (NotificationRules);
+  rpc UpdateNotificationRule(UpdateNotificationRuleRequest) returns (NotificationRule);
+}
+
+enum NotificationType {
+  NOTIFICATION_TYPE_UNSPECIFIED = 0;
+  PRESUPUESTO_UMBRAL = 1;
+  VENCIMIENTO_PROXIMO = 2;
+  PAGO_VENCIDO = 3;
+}
+
+enum CommitmentType {
+  COMMITMENT_TYPE_UNSPECIFIED = 0;
+  COBRO = 1;
+  PAGO = 2;
+}
+
+message BudgetReference {
+  string budget_id = 1; // UUID propio del usuario autenticado.
+  string period = 2; // YYYY-MM.
+  int32 warning_percentage = 3;
+}
+
+message CommitmentReference {
+  string commitment_id = 1;
+  string due_date = 2; // YYYY-MM-DD; referencia histórica de la alerta.
+  CommitmentType commitment_type = 3;
+}
+
+message Notification {
+  string id = 1;
+  NotificationType type = 2;
+  google.protobuf.Timestamp created_at = 3;
+  google.protobuf.Timestamp read_at = 4; // Ausente si todavía no se ha leído.
+  oneof reference {
+    BudgetReference budget = 5;
+    CommitmentReference commitment = 6;
+  }
+}
+
+message ListNotificationsRequest {
+  int32 page_size = 1; // 0 usa 20; rango explícito 1..100.
+  string cursor = 2; // Opaco; vacío inicia una consulta.
+  bool unread_only = 3; // false incluye leídas y no leídas.
+}
+
+message ListNotificationsResponse {
+  repeated Notification items = 1;
+  string next_cursor = 2; // Vacío indica que no hay otra página.
+}
+
+message UnreadCount {
+  int64 count = 1; // >=0; GraphQL/TypeScript usan cadena decimal exacta.
+}
+
+message MarkNotificationReadRequest {
+  string notification_id = 1;
+}
+
+message BudgetRuleParameters { int32 warning_percentage = 1; }
+message UpcomingRuleParameters { int32 days_ahead = 1; }
+
+message NotificationRule {
+  NotificationType type = 1;
+  bool enabled = 2;
+  int64 version = 3; // 0 = default efectivo aún no persistido; positivo = fila propia.
+  google.protobuf.Timestamp updated_at = 4; // Ausente en default virtual.
+  oneof parameters {
+    BudgetRuleParameters budget = 5;
+    UpcomingRuleParameters upcoming = 6;
+    google.protobuf.Empty overdue = 7;
+  }
+}
+
+message NotificationRules { repeated NotificationRule items = 1; }
+
+message UpdateNotificationRuleRequest {
+  NotificationType type = 1;
+  bool enabled = 2;
+  int64 expected_version = 3;
+  oneof parameters {
+    BudgetRuleParameters budget = 4;
+    UpcomingRuleParameters upcoming = 5;
+    google.protobuf.Empty overdue = 6;
+  }
+}

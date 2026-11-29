@@ -1,0 +1,41 @@
+name: billetera-notificaciones-dev
+services:
+  postgres-notificaciones:
+    image: postgres:17.12-bookworm
+    environment:
+      POSTGRES_DB: billetera_notificaciones
+      POSTGRES_USER: app_notificaciones
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD}
+    ports:
+      - '127.0.0.1:55432:5432'
+    volumes:
+      - notification-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U app_notificaciones -d billetera_notificaciones']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  ms-notificaciones:
+    build: .
+    image: billetera-ms-notificaciones:local
+    environment:
+      POSTGRES_HOST: postgres-notificaciones
+      POSTGRES_PORT: '5432'
+      POSTGRES_DB: billetera_notificaciones
+      POSTGRES_USER: app_notificaciones
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD}
+      GRPC_TLS_CERT_FILE: /certs/server.crt
+      KAFKA_USUARIOS_ENABLED: 'false'
+      GRPC_TLS_KEY_FILE: /certs/server.key
+      GRPC_TLS_CA_FILE: /certs/ca.crt
+    ports:
+      - '127.0.0.1:50053:50053'
+    volumes:
+      - ./.local-certs/server.crt:/certs/server.crt:ro
+      - ./.local-certs/server.key:/certs/server.key:ro
+      - ./.local-certs/ca.crt:/certs/ca.crt:ro
+    depends_on:
+      postgres-notificaciones:
+        condition: service_healthy
+volumes:
+  notification-data:
