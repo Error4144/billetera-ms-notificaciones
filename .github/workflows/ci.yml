@@ -24,11 +24,44 @@ jobs:
           cache: maven
       - name: Compilar con advertencias de javac y ejecutar pruebas
         run: mvn --batch-mode --no-transfer-progress clean verify
+      - name: Construir imagen de verificación
+        run: docker build --tag billetera-ms-notificaciones:ci .
       - name: Validar configuración de ejemplo
         run: |
           set -a
           source .env.example
           set +a
-          java -jar target/ms-notificaciones-*.jar
-      - name: Construir imagen de verificación
-        run: docker build --tag billetera-ms-notificaciones:ci .
+          project=notificaciones-ci
+          container="$project-app"
+          compose=(docker compose -p "$project" -f compose.dev.yaml -f compose.kafka-test.yaml)
+          cleanup() {
+            if [ "$?" -ne 0 ]; then docker logs "$container" || true; fi
+            docker rm -f "$container" >/dev/null 2>&1 || true
+            "${compose[@]}" down --volumes
+          }
+          trap cleanup EXIT
+
+          certs="$RUNNER_TEMP/notificaciones-ci-certs"
+          pwsh -NoProfile -File scripts/dev-certs.ps1 -Directory "$certs"
+          sudo chown 65532:65532 "$certs/server.key"
+          chmod a+r "$certs/ca.crt" "$certs/server.crt"
+          "${compose[@]}" up -d --wait --wait-timeout 90 postgres-notificaciones kafka
+          "${compose[@]}" exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 \
+            --create --if-not-exists --topic "$KAFKA_USUARIOS_TOPIC" --partitions 1 --replication-factor 1
+          docker run -d --name "$container" --network "${project}_default" --publish 127.0.0.1::50053 \
+            --env-file .env.example \
+            --mount "type=bind,source=$certs/server.crt,target=/certs/server.crt,readonly" \
+            --mount "type=bind,source=$certs/server.key,target=/certs/server.key,readonly" \
+            --mount "type=bind,source=$certs/ca.crt,target=/certs/ca.crt,readonly" \
+            billetera-ms-notificaciones:ci
+          address=$(docker port "$container" 50053/tcp)
+          for attempt in {1..30}; do
+            if timeout 2 openssl s_client -connect "$address" -alpn h2 -verify_return_error \
+              -verify_hostname localhost -CAfile "$certs/ca.crt" -cert "$certs/bff.crt" \
+              -key "$certs/bff.key" </dev/null >/dev/null 2>&1; then
+              exit 0
+            fi
+            [ "$(docker inspect --format '{{.State.Running}}' "$container")" = true ] || break
+            sleep 1
+          done
+          exit 1
