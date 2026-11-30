@@ -17,6 +17,7 @@ public final class UsersEventProcessor {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
     private final NotificationStore store;
+    private final KafkaEventInbox inbox;
     private final Clock clock;
     private final String topic;
     public UsersEventProcessor(JdbcTemplate jdbc, TransactionTemplate tx, NotificationStore store, Clock clock, Environment environment) {
@@ -24,25 +25,25 @@ public final class UsersEventProcessor {
         this.transaction = new TransactionTemplate(Objects.requireNonNull(tx.getTransactionManager()));
         this.transaction.setTimeout(10);
         this.store = store; this.clock = clock;
+        this.inbox = new KafkaEventInbox(jdbc, clock, CONSUMER);
         this.topic = environment.getProperty("billetera.kafka.usuarios-topic","billetera.usuarios.eventos.v1");
     }
     public Outcome process(ConsumerRecord<byte[],byte[]> record) {
         UsersEvent event;
         try {
-            if (!topic.equals(record.topic())) throw new UsersEvent.Invalid("UNEXPECTED_TOPIC");
+            if (!topic.equals(record.topic())) throw new KafkaEventEnvelope.Invalid("UNEXPECTED_TOPIC");
             event = UsersEvent.parse(record.key(),record.value());
-        } catch (UsersEvent.Invalid exception) {
-            return transaction.execute(status -> reject(record,exception.getMessage()));
+        } catch (KafkaEventEnvelope.Invalid exception) {
+            return transaction.execute(status -> {
+                inbox.reject(record, exception.getMessage());
+                return Outcome.REJECTED;
+            });
         }
         return transaction.execute(status -> {
             store.lock(event.owner());
-            int inserted = jdbc.update("INSERT INTO eventos_procesados(consumidor,evento_id,usuario_id,tipo,huella_semantica,topico,particion,posicion,procesado_en) "
-                    + "VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(consumidor,evento_id) DO NOTHING",CONSUMER,event.id(),event.owner(),event.type(),
-                    event.fingerprint(),record.topic(),record.partition(),record.offset(),java.sql.Timestamp.from(clock.instant()));
-            if (inserted == 0) {
-                String previous = jdbc.queryForObject("SELECT huella_semantica FROM eventos_procesados WHERE consumidor=? AND evento_id=?",String.class,CONSUMER,event.id());
-                return event.fingerprint().equals(previous) ? Outcome.DUPLICATE : reject(record,"EVENT_ID_CONFLICT");
-            }
+            var statusInInbox = inbox.insert(record, event.id(), event.owner(), event.type(), event.fingerprint());
+            if (statusInInbox == KafkaEventInbox.Status.DUPLICATE) return Outcome.DUPLICATE;
+            if (statusInInbox == KafkaEventInbox.Status.CONFLICT) return Outcome.REJECTED;
             if ("UsuarioRegistrado".equals(event.type())) {
                 for (var type : new String[]{"PRESUPUESTO_UMBRAL","VENCIMIENTO_PROXIMO","PAGO_VENCIDO"}) {
                     Integer parameter = type.equals("PRESUPUESTO_UMBRAL") ? Integer.valueOf(80)
@@ -59,11 +60,5 @@ public final class UsersEventProcessor {
                     event.timeZoneChanged(),event.id(),java.sql.Timestamp.from(event.occurredAt()),java.sql.Timestamp.from(clock.instant()));
             return Outcome.APPLIED;
         });
-    }
-    private Outcome reject(ConsumerRecord<byte[],byte[]> record, String reason) {
-        jdbc.update("INSERT INTO eventos_rechazados(consumidor,topico,particion,posicion,payload_sha256,clave_sha256,motivo,rechazado_en) "
-                + "VALUES (?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",CONSUMER,record.topic(),record.partition(),record.offset(),
-                UsersEvent.sha256(record.value()),UsersEvent.sha256(record.key()),reason,java.sql.Timestamp.from(clock.instant()));
-        return Outcome.REJECTED;
     }
 }

@@ -1,12 +1,14 @@
 package local.billetera.notificaciones;
 
 import com.google.protobuf.Timestamp;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -184,17 +186,28 @@ public class NotificationStore {
                     upcoming.getEnabled(),upcoming.getUpcoming().getDaysAhead(),overdue.getEnabled());
             int inserted = 0;
             for (var candidate : AlertEvaluator.evaluate(observation,configuration,now,requiredVersion)) {
-                String period = null; Integer threshold = null; LocalDate due = null; String commitmentType = null;
-                if (candidate.reference() instanceof AlertEvaluator.BudgetReference reference) {
-                    period = reference.period().toString(); threshold = reference.warningPercentage();
-                } else if (candidate.reference() instanceof AlertEvaluator.CommitmentReference reference) {
-                    due = reference.dueDate(); commitmentType = reference.type().name();
-                }
-                inserted += jdbc.update("INSERT INTO notificaciones(id,usuario_id,recurso_id,tipo,clave_semantica,periodo,umbral,vencimiento,tipo_compromiso,creada_en) "
-                        + "VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(usuario_id,clave_semantica) DO NOTHING",UUID.randomUUID(),user,
-                        candidate.resourceId(),candidate.type().name(),candidate.semanticKey(),period,threshold,due,commitmentType,java.sql.Timestamp.from(now));
+                inserted += save(candidate, now);
             }
             return inserted;
         });
+    }
+
+    /** The Kafka processor holds the owner's lock and records the event in the same transaction. */
+    boolean saveBudgetAlert(UUID user, UUID budget, YearMonth period, BigInteger limit, BigInteger spent, Instant now) {
+        var rule = getRule(user, NotificationType.PRESUPUESTO_UMBRAL);
+        return rule.getEnabled() && AlertEvaluator.budgetAlert(user, budget, period, limit, spent,
+                rule.getBudget().getWarningPercentage()).map(candidate -> save(candidate, now) > 0).orElse(false);
+    }
+
+    private int save(AlertEvaluator.Candidate candidate, Instant now) {
+        String period = null; Integer threshold = null; LocalDate due = null; String commitmentType = null;
+        if (candidate.reference() instanceof AlertEvaluator.BudgetReference reference) {
+            period = reference.period().toString(); threshold = reference.warningPercentage();
+        } else if (candidate.reference() instanceof AlertEvaluator.CommitmentReference reference) {
+            due = reference.dueDate(); commitmentType = reference.type().name();
+        }
+        return jdbc.update("INSERT INTO notificaciones(id,usuario_id,recurso_id,tipo,clave_semantica,periodo,umbral,vencimiento,tipo_compromiso,creada_en) "
+                + "VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(usuario_id,clave_semantica) DO NOTHING",UUID.randomUUID(),candidate.userId(),
+                candidate.resourceId(),candidate.type().name(),candidate.semanticKey(),period,threshold,due,commitmentType,java.sql.Timestamp.from(now));
     }
 }

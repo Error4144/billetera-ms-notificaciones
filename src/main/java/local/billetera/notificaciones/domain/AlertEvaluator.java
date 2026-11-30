@@ -8,6 +8,7 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 /** Pure RN-11 evaluation. Transport, revision ordering and durable deduplication belong to adapters. */
@@ -97,12 +98,10 @@ public final class AlertEvaluator {
         Context context = observation.context();
         if (!context.usable(now, knownPreferencesVersion)) return List.of();
         if (observation instanceof Budget budget) {
-            boolean reached = budget.spent().multiply(BigInteger.valueOf(100))
-                    .compareTo(budget.limit().multiply(BigInteger.valueOf(rules.warningPercentage()))) >= 0;
             if (rules.budgetEnabled() && budget.active()
-                    && budget.period().equals(YearMonth.from(context.localDate())) && reached) {
-                return List.of(new Candidate(context.userId(), context.resourceId(), Type.PRESUPUESTO_UMBRAL,
-                        new BudgetReference(budget.period(), rules.warningPercentage())));
+                    && budget.period().equals(YearMonth.from(context.localDate()))) {
+                return budgetAlert(context.userId(), context.resourceId(), budget.period(), budget.limit(), budget.spent(),
+                        rules.warningPercentage()).stream().toList();
             }
         } else if (observation instanceof Commitment commitment && commitment.state() == State.PENDIENTE) {
             long days = ChronoUnit.DAYS.between(context.localDate(), commitment.dueDate());
@@ -115,5 +114,13 @@ public final class AlertEvaluator {
             }
         }
         return List.of();
+    }
+
+    public static Optional<Candidate> budgetAlert(UUID user, UUID budget, YearMonth period, BigInteger limit,
+                                                  BigInteger spent, int threshold) {
+        if (spent.multiply(BigInteger.valueOf(100)).compareTo(limit.multiply(BigInteger.valueOf(threshold))) < 0) {
+            return Optional.empty();
+        }
+        return Optional.of(new Candidate(user, budget, Type.PRESUPUESTO_UMBRAL, new BudgetReference(period, threshold)));
     }
 }

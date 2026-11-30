@@ -21,6 +21,9 @@ billetera:
     brokers: ${KAFKA_BROKERS:kafka:9092}
     usuarios-topic: ${KAFKA_USUARIOS_TOPIC:billetera.usuarios.eventos.v1}
     usuarios-group: ${KAFKA_USUARIOS_GROUP:billetera.notificaciones.usuarios.v1}
+    finanzas-enabled: ${KAFKA_FINANZAS_ENABLED:false}
+    finanzas-topic: ${KAFKA_FINANZAS_TOPIC:billetera.finanzas.eventos.v1}
+    finanzas-group: ${KAFKA_FINANZAS_GROUP:billetera.notificaciones.finanzas.v1}
   grpc-enabled: ${GRPC_ENABLED:true}
   grpc-port: ${GRPC_PORT:50053}
   postgres:
