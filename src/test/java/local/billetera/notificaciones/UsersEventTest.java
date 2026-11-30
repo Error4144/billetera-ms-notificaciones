@@ -21,17 +21,17 @@ class UsersEventTest {
         assertEquals(9007199254740993L,parsed.preferencesVersion());
         String compatible = payload.replace("{\"eventoId\"","{\"futureField\":42,\"eventoId\"").replace("08:00:00Z","08:00:00.000+00:00");
         assertEquals(parsed.fingerprint(),UsersEvent.parse(bytes(owner.toString()),bytes(compatible)).fingerprint());
-        assertThrows(UsersEvent.Invalid.class,() -> UsersEvent.parse(bytes(UUID.randomUUID().toString()),bytes(payload)));
+        assertThrows(KafkaEventEnvelope.Invalid.class,() -> UsersEvent.parse(bytes(UUID.randomUUID().toString()),bytes(payload)));
         for (String invalid : new String[]{payload.replace("\"versionEsquema\":1","\"versionEsquema\":2"),
                 payload.replace("9007199254740993","9223372036854775808"),payload.replace("9007199254740993","01"),
                 payload.replace("\"zonaHorariaCambio\":true","\"zonaHorariaCambio\":null"),
                 payload.replace("\"zonaHorariaCambio\":true","\"zonaHorariaCambio\":\"true\""),
                 payload + " {}",payload.replace("\"versionEsquema\":1","\"versionEsquema\":1,\"versionEsquema\":1"),
                 payload.replace("PreferenciasActualizadas","UnknownEvent"),payload.replace("08:00:00Z","08:00:00")}) {
-            assertThrows(UsersEvent.Invalid.class,() -> UsersEvent.parse(bytes(owner.toString()),bytes(invalid)));
+            assertThrows(KafkaEventEnvelope.Invalid.class,() -> UsersEvent.parse(bytes(owner.toString()),bytes(invalid)));
         }
-        assertThrows(UsersEvent.Invalid.class,() -> UsersEvent.parse(bytes(owner.toString()),new byte[]{(byte)0xff}));
-        assertThrows(UsersEvent.Invalid.class,() -> UsersEvent.parse(bytes(owner.toString()),null));
-        assertThrows(UsersEvent.Invalid.class,() -> UsersEvent.parse(bytes(owner.toString()),new byte[65537]));
+        assertThrows(KafkaEventEnvelope.Invalid.class,() -> UsersEvent.parse(bytes(owner.toString()),new byte[]{(byte)0xff}));
+        assertThrows(KafkaEventEnvelope.Invalid.class,() -> UsersEvent.parse(bytes(owner.toString()),null));
+        assertThrows(KafkaEventEnvelope.Invalid.class,() -> UsersEvent.parse(bytes(owner.toString()),new byte[65537]));
     }
 }
